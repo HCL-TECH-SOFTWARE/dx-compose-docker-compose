@@ -17,7 +17,7 @@
 # The script sets up necessary environment variables to run DX Compose in a docker-compose environment
 
 function prop {
-    grep "${1}" dx.properties|cut -d'=' -f2
+    grep "^${1}=" dx.properties|cut -d'=' -f2
 }
 
 
@@ -27,6 +27,31 @@ export COMPOSE_PROJECT_NAME=dx            # this defines a name prefix that all 
 export COMPOSE_FILE=$SCRIPT_DIR/dx.yaml   # this tells docker-compose the name of the docker-compose file (the default name docker-compose.yaml was changed to prevent running it without a proper environment setup)
 
 export DX_HOSTNAME=localhost              # external hostname of DX Compose environment. This normally is just localhost, but may be changed if not running local
+
+DEFAULT_LTPA_DIR="$SCRIPT_DIR/config/webengine/ltpa"
+LTPA_DIR="${DX_WEBENGINE_LTPA_DIR:-$DEFAULT_LTPA_DIR}"
+export DX_WEBENGINE_LTPA_MOUNT_SOURCE="$LTPA_DIR"
+if [[ -n "${DX_WEBENGINE_LTPA_DIR:-}" || -e "$DEFAULT_LTPA_DIR/ltpa.keys" || -e "$DEFAULT_LTPA_DIR/ltpa.password" ]]; then
+    if [[ "$LTPA_DIR" != /* || ! -d "$LTPA_DIR" || -L "$LTPA_DIR" \
+            || ! -s "$LTPA_DIR/ltpa.keys" || ! -r "$LTPA_DIR/ltpa.keys" \
+            || ! -s "$LTPA_DIR/ltpa.password" || ! -r "$LTPA_DIR/ltpa.password" ]]; then
+        echo "ERROR: Explicit LTPA directory must be absolute and contain readable, nonempty ltpa.keys and ltpa.password files." >&2
+        return 1
+    fi
+else
+    if [[ ( -e "$DEFAULT_LTPA_DIR" || -L "$DEFAULT_LTPA_DIR" ) \
+            && ( ! -d "$DEFAULT_LTPA_DIR" || -L "$DEFAULT_LTPA_DIR" ) ]]; then
+        echo "ERROR: Default LTPA path must be a directory, not a file or symlink." >&2
+        return 1
+    fi
+    if [[ -z "${ltpa_keys_password:-}" ]]; then
+        if ! ltpa_keys_password="$(openssl rand -hex 32)"; then
+            echo "ERROR: Could not generate a standalone LTPA password." >&2
+            return 1
+        fi
+    fi
+    export ltpa_keys_password
+fi
 
 # docker image versions
 export DX_DOCKER_IMAGE_CC=$(prop 'DX_DOCKER_IMAGE_CONTENT_COMPOSER')
@@ -49,6 +74,7 @@ echo ""
 echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME"
 echo "COMPOSE_FILE=$COMPOSE_FILE"
 echo "DX_HOSTNAME=$DX_HOSTNAME"
+echo "DX_WEBENGINE_LTPA_MOUNT_SOURCE=$DX_WEBENGINE_LTPA_MOUNT_SOURCE"
 echo "DX_DOCKER_IMAGE_WEBENGINE=$DX_DOCKER_IMAGE_WEBENGINE"
 echo "DX_DOCKER_IMAGE_RINGAPI=$DX_DOCKER_IMAGE_RINGAPI"
 echo "DX_DOCKER_IMAGE_DAM=$DX_DOCKER_IMAGE_DAM"
