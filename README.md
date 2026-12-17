@@ -83,8 +83,28 @@ source ./createCerts.sh
 After setting your environment, you can start the DX Compose docker-compose environment by running. **Important** is that you need to be using a minimum version `1.27.4` for `docker-compose`.
 
 ```bash
-docker-compose up
+source ./set.sh
+docker compose up
 ```
+
+With no supplied LTPA pair, `set.sh` generates and exports a random `ltpa_keys_password` if one is not already set, and Compose passes it to WebEngine. Liberty requires this password to generate keys; without it, `CWWKS4118E` prevents the LTPA token service from initializing and login can fail with `CWWKS4000E`. Sourcing `set.sh` again in the same shell retains the password. It is not written to disk or printed, but users with Docker inspection access can read container environment variables; this setup is for local testing.
+
+The startup validator removes any existing default key on every container start and Liberty generates a fresh key locally. This also happens on restart of the same container, invalidating existing LTPA cookies. No named LTPA volume or separate provisioning container is used.
+
+Source `set.sh` before starting Compose. A complete pair already at `config/webengine/ltpa` is still selected and mounted read-only. A different explicit directory can be selected with an absolute path:
+
+```bash
+export DX_WEBENGINE_LTPA_DIR=/absolute/path/to/ltpa
+source ./set.sh
+docker compose up
+```
+
+Explicit directories must contain readable, nonempty `ltpa.keys` and `ltpa.password` files; partial state is rejected. Keep credentials private and never reuse keys across independent deployments.
+
+Supplied pairs continue to use their mounted `ltpa.password`; `set.sh` does not generate a runtime password for that path. Do not substitute uppercase `LTPA_PASSWORD` for Liberty's lowercase `ltpa_keys_password`.
+
+The WebEngine service already mounts `config/webengine/basic-registry-default.xml` read-only as a Liberty override to restore the development user registry removed from production images. Both a user registry and an LTPA password/pair are required for login; a running container or portal page alone does not verify authentication.
+
 
 This will start all services defined in `dx.yaml` and logs will be printed directly go to your bash.
 You can stop docker-compose in this situation by pressing `CTRL+C`.

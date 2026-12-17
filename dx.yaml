@@ -19,6 +19,8 @@ services:
     image: ${DX_DOCKER_IMAGE_WEBENGINE:?'Missing docker image environment parameter'}
     user: "1000:1001"
     restart: unless-stopped
+    environment:
+      - ltpa_keys_password
     ports:
       - "9080:9080"
       - "9443:9443"
@@ -26,6 +28,12 @@ services:
       - default
     volumes:
       - ./volumes/logs:/opt/openliberty/wlp/usr/servers/defaultServer/logs
+      - type: bind
+        source: ${DX_WEBENGINE_LTPA_MOUNT_SOURCE:-./config/webengine/ltpa}
+        target: /mnt/ltpa
+        read_only: true
+        bind:
+          create_host_path: true
       - ./config/webengine/basic-registry-default.xml:/opt/openliberty/wlp/usr/servers/defaultServer/configDropins/overrides/basic-registry-default.xml:ro
   ringapi:
     platform: linux/amd64
